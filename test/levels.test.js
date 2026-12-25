@@ -25,7 +25,7 @@ for (let i = FIRST; i < FIRST + N; i++) {
       const g = Level.mainAt(L, p.x);
       assert(!g || p.kind || p.y < g.y + 60, `${L.seed} ${name}: under the ground at ${p.x | 0} (${L.pieces})`);
       if (p.x > last + 1) { last = p.x; still = 0; } else still++;
-      assert(name === 'masher' || still < 400, `${L.seed} ${name}: stuck at ${p.x | 0} s=${p.s | 0} g=${p.g}`);
+      assert(name === 'masher' || still < 900, `${L.seed} ${name}: stuck at ${p.x | 0} s=${p.s | 0} g=${p.g}`);
       sim.events.length = 0;
     }
     assert(sim.done, `${L.seed} ${name}: did not finish, x=${sim.p.x | 0} of ${L.goal.x | 0}`);

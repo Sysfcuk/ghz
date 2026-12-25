@@ -17,7 +17,22 @@ Share a level by putting its seed in the address: `index.html#mango-417`.
 
 ## Code
 
-- `js/level.js`: seeded generator. Builds paths out of loops, ramps, tubes, valleys, hills, plunges and spring routes.
-- `js/sim.js`: 60 Hz movement and rules. The runner rides paths by arc length, so loops need no special physics. Tune feel in `P`.
+- `js/level.js`: seeded generator. Builds paths out of loops, ramps, tubes, valleys, hills, plunges, bridges and spring routes.
+- `js/sim.js`: 60 Hz movement and rules. The runner rides paths by arc length, so slopes, loops and tubes all share one set of rules. Tune feel in `P`.
 - `js/art.js`: all drawing. `js/audio.js`: synthesised effects and a seeded tune. `js/game.js`: loop, camera, input, screens.
 - `test/levels.test.js`: `node test/levels.test.js [count] [first seed]` plays many seeds with bots and checks each can be finished.
+
+## Where the feel comes from
+
+Movement uses the Mega Drive games' per-frame values: acceleration, braking, slope pull (running, rolling up, rolling down),
+air drag, jump height and release, slipping, landing on slopes, spring power, ring scatter. Sources:
+
+- Sonic Physics Guide, Russian edition: [tiles and slopes](https://habr.com/ru/post/276669/), [running](https://habr.com/ru/post/276849/),
+  [jumping and rolling](https://weekly-geekly.imtqy.com/articles/278373/index.html), [rings](https://habr.com/ru/post/305312/), [springs](https://habr.com/ru/post/306756/)
+- [TASVideos: Sonic the Hedgehog](https://tasvideos.org/GameResources/Genesis/SonicTheHedgehog)
+- Level design: [Green Hill Zone](https://www.bosnan.net/levels/sonic-green-hill-zone), [Yasuhara interview](https://www.gamedeveloper.com/design/game-design-psychology-the-full-hirokazu-yasuhara-interview),
+  [10 ways in which Sonic wasn't about speed](https://www.gamedeveloper.com/design/10-ways-in-which-sonic-the-hedgehog-wasn-t-about-speed)
+
+Deliberate differences, to keep it easy: loops pull less if you arrive slowly, you can steer after a rolling jump,
+running past top speed never slows you, there are no pits, and Spin charges while held.
+Enemy bounce, hurt knockback and camera values were not in these sources and are tuned by hand.

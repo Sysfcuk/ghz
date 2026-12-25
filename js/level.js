@@ -2,7 +2,9 @@
 // World units are "16-bit" pixels; y points down.
 (function (root) {
   const TAU = Math.PI * 2;
-  const NORMAL = 0, LOOP = 1, TUBE = 2;   // point kinds
+  const NORMAL = 0, LOOP = 1, TUBE = 2, BRIDGE = 3;   // point kinds
+  const open = k => k === LOOP || k === TUBE;                // you can only ride these, not land on them
+  const GRAVITY = .21875, CLIMB = .3;     // no climb is steeper overall than a standing start can manage
   const BIN = 128;                        // width of a surface lookup bucket
 
   // ---- seeds -------------------------------------------------------------
@@ -80,7 +82,7 @@
     const seed = cleanSeed(seedText) || 'MANGO-417';
     const R = rng(seed);
     const L = {
-      seed, paths: [], rings: [], springs: [], pads: [], foes: [], gems: [], loops: [], tubes: [], decor: [],
+      seed, paths: [], rings: [], springs: [], boxes: [], bridges: [], foes: [], gems: [], loops: [], tubes: [], decor: [],
       theme: R.int(0, 3), pieces: [],
     };
     let x = -1700, y = 0, path;
@@ -111,55 +113,71 @@
     };
     const crawler = fx => L.foes.push({ type: 'crawler', x: fx, home: fx, range: R.range(24, 50), dir: -1 });
     const flyer = (fx, fy) => L.foes.push({ type: 'flyer', x: fx, y: fy, home: fx, homeY: fy, t: R.range(0, 6) });
-    const pad = px => L.pads.push({ x: px, y: groundY(px), a: slopeAt(path, px) });
+    const box = (type, bx, by = groundY(bx)) => L.boxes.push({ type, x: bx, y: by });
+    // Where a runner leaving (x0, y0) at speed v and angle a will be, frame by frame, with real gravity and air drag.
+    const flight = (x0, y0, v, a, frames) => {
+      const out = []; let px = x0, py = y0, vx = v * Math.cos(a), vy = v * Math.sin(a);
+      for (let i = 0; i < frames; i++) {
+        if (vx < 6) vx += .09375;
+        if (vy < 0 && vy > -4) vx -= vx / 32;
+        vy += GRAVITY; px += vx; py += vy; out.push([px, py]);
+      }
+      return out;
+    };
+    const float = (px, py, w, dy, amp, crumble) => {
+      const p = new Path('float'); p.crumble = crumble;
+      for (let d = 0; d <= w; d += 8) p.add(px + d, py + dy * d / w + amp * Math.sin(Math.PI * d / w));
+      L.paths.push(p.finish()); return p;
+    };
+    const floatRings = (p, n, from = .3) => { for (let j = 0; j < n; j++) { const q = p.at(p.len * from + j * 26); ring(q.x, q.y - 20); } };
     const gem = (gx, gy) => L.gems.push({ x: gx, y: gy });
 
     const breather = () => {
       const x0 = x, len = R.range(260, 420);
       if (R.chance(.5)) humps(R.int(1, 2), len * .7, R.range(14, 30), R.range(0, 50)); else ease(len, R.range(20, 80));
       const w = x - x0, k = R.next();
-      if (k < .4) ringLine(x0 + w * .25, R.int(4, 7));
-      else if (k < .7) { ringArc(x0 + w * .5, 7, 52); crawler(x0 + w * .5); }
-      else { crawler(x0 + w * .65); ringLine(x0 + w * .12, 4); }
+      if (k < .4) ringLine(x0 + w * .25, R.int(3, 5));
+      else if (k < .7) { ringArc(x0 + w * .5, 5, 46); crawler(x0 + w * .5); }
+      else crawler(x0 + w * .65);
     };
 
     const pieces = {
       loop() {
         ease(R.range(320, 460), R.range(110, 190));
-        flat(60); pad(x - 20); flat(170);
+        flat(130);
         const n = R.chance(.35) ? 2 : 1;
         for (let i = 0; i < n; i++) {
-          const r = R.range(74, 98), x0 = x, y0 = y;
+          const r = R.range(62, 72), x0 = x, y0 = y;
           const steps = Math.ceil(TAU * r / 7), from = path.X.length;
           for (let j = 1; j <= steps; j++) {
             const t = TAU * j / steps;
             path.add(x0 + r * Math.sin(t), y0 - r + r * Math.cos(t), j === steps ? NORMAL : LOOP);
           }
           L.loops.push({ x: x0, y: y0, r, path, from, to: path.X.length - 1 });
-          for (let j = 0; j < 8; j++) { const t = TAU * (j + 1.5) / 10; ring(x0 + (r - 20) * Math.sin(t), y0 - r + (r - 20) * Math.cos(t)); }
+          for (let j = 0; j < 5; j++) { const t = TAU * (j + 1.5) / 7; ring(x0 + (r - 20) * Math.sin(t), y0 - r + (r - 20) * Math.cos(t)); }
           flat(i < n - 1 ? 250 : 190);
         }
       },
+      // Speed decides the route: run off the ramp and you drop to the low road, roll into it and you reach the high one.
       ramp() {
-        ease(R.range(380, 480), R.range(150, 220));
-        flat(40); pad(x - 10); flat(130);
-        const len = R.range(140, 180), rise = R.range(52, 66);
+        ease(R.range(420, 520), R.range(190, 230)); flat(110);
+        const len = R.range(160, 190), rise = len * CLIMB;
         for (let i = 1; i <= 20; i++) { const t = i / 20; path.add(x + len * t, y - rise * t * t); }
         x += len; y -= rise;
-        const a = Math.atan2(2 * rise, len), v = 12.4;
-        const x1 = x, y1 = y;
-        // The far side sits lower; rings trace the jump you'd make at full tilt.
-        y += R.range(130, 180);
-        begin(); flat(120);
-        ease(R.range(760, 900), R.range(220, 300));
-        for (let f = 10; f < 88; f += 6) {
-          const rx = x1 + v * Math.cos(a) * f, ry = y1 - 18 - v * Math.sin(a) * f + .11 * f * f;
-          if (ry < groundY(rx) - 24) ring(rx, ry);
-        }
+        const a = -Math.atan2(2 * rise, len), x1 = x, y1 = y;
+        y += R.range(140, 170);
+        begin(); flat(140); ease(620, R.range(110, 150)); ease(520, R.range(110, 150));
+        const slow = flight(x1, y1, 9, a, 90), fast = flight(x1, y1, 13, a, 90);   // typical run and roll take-offs
+        for (let f = 8; f < 60; f += 9) if (slow[f][1] < groundY(slow[f][0]) - 40) ring(slow[f][0], slow[f][1] - 18);
+        // The shelf goes where the fast arc is coming down and the slow one is already well below.
+        let f = 30; while (f < 75 && !(fast[f][1] > y1 - 20 && below(slow, fast[f][0] - 50) > fast[f][1] + 30)) f++;
+        const hx = fast[f][0] - 50, hy = fast[f][1] + 8, first = float(hx, hy, 440, 34, 6, false);
+        floatRings(first, 5); box(R.pick(['rings', 'shoes', 'shield']), first.at(390).x, first.at(390).y);
+        const second = float(hx + 440 + 85, hy + 50, 260, 14, 0, true); floatRings(second, 4);
         flat(120);
       },
       tube() {
-        flat(80); ringLine(x - 70, 3); pad(x - 40);
+        flat(80); ringLine(x - 70, 3);
         const r1 = 40, r2 = 68, from = path.X.length - 1, x0 = x, y0 = y, c2 = x0 + 84, c1 = c2 + R.range(70, 150);
         const arc = (cx, cy, r, side) => { for (let i = 1; i <= 26; i++) { const t = Math.PI * i / 26; path.add(cx + side * r * Math.sin(t), cy - r * Math.cos(t), TUBE); } };
         const line = (a, b, ly) => { const n = Math.ceil(Math.abs(b - a) / 8); for (let i = 1; i <= n; i++) path.add(a + (b - a) * i / n, ly, TUBE); };
@@ -172,65 +190,63 @@
         x = c2;
         line(x, x + 30, y); x += 30;
         L.tubes.push({ path, from, to: path.X.length - 1 });
-        flat(140); ringLine(x - 90, 5); ease(300, R.range(50, 100));
+        flat(140); ringLine(x - 90, 3); ease(300, R.range(50, 100));
       },
       sky() {
         flat(60); const sx = x, sy = y;
-        L.springs.push({ x: sx, y: sy });
-        for (let i = 0; i < 5; i++) ring(sx + 40 + i * 34, sy - 90 - i * 32);
-        const span = R.range(1250, 1500), x0 = x;
+        L.springs.push({ x: sx, y: sy, power: 10 });
+        for (let i = 0; i < 3; i++) ring(sx + 60 + i * 32, sy - 100 - i * 36);
+        const span = R.range(1150, 1350), x0 = x;
         humps(3, span / 3, R.range(14, 26), R.range(60, 130));
-        crawler(x0 + span * .3); if (R.chance(.6)) crawler(x0 + span * .63);
-        ringLine(x0 + span * .42, 5);
-        let px = sx + 150, py = sy - 185;
-        const ends = [];
+        crawler(x0 + span * .45); if (R.chance(.5)) crawler(x0 + span * .75);
+        ringLine(x0 + span * .55, 4); if (R.chance(.4)) box('rings', x0 + span * .3);
+        // High road: solid, then a ledge that crumbles behind you, then the prize.
+        let px = sx + 130, py = sy - 165, last;
         for (let i = 0; i < 3; i++) {
-          const w = R.range(300, 370), p = new Path('float'), amp = R.range(-14, 14), dy = R.range(8, 26);
-          for (let d = 0; d <= w; d += 8) p.add(px + d, py + dy * d / w + amp * Math.sin(Math.PI * d / w));
-          L.paths.push(p.finish());
-          for (let j = 0; j < 5; j++) { const q = p.at(p.len * (.25 + j * .12)); ring(q.x, q.y - 20); }
-          if (i < 2 && R.chance(.6)) flyer(px + w + 45, py - 45);
-          ends.push(p);
-          px += w + R.range(70, 100); py += R.range(4, 26);
+          const w = R.range(270, 330);
+          last = float(px, py, w, R.range(8, 26), R.range(-12, 12), i === 1);
+          floatRings(last, i === 1 ? 5 : 3);
+          if (i < 2 && R.chance(.5)) flyer(px + w + 40, py - 78);
+          px += w + R.range(60, 85); py += R.range(6, 26);
         }
-        const last = ends[2], g = last.at(last.len * .86);
-        gem(g.x, g.y - 58);
-        const q = last.at(last.len * .45); L.pads.push({ x: q.x, y: q.y, a: q.a });
+        const g = last.at(last.len * .86); gem(g.x, g.y - 58);
+        if (R.chance(.6)) { const q = last.at(last.len * .5); box(R.pick(['shoes', 'shield']), q.x, q.y); }
       },
       valley() {
-        const d = R.range(150, 210), w = R.range(330, 400);
+        const w = R.range(340, 420), d = w * R.range(.4, .5);
         const x0 = x;
-        ease(w, d); flat(50); ringLine(x0 + w * .55, 6); pad(x - 20); ease(w * .85, -d * .7);
+        ease(w, d); flat(50); ringLine(x0 + w * .6, 4); ease(w, -w * CLIMB * R.range(.8, 1));
         flat(40); ringArc(x - 10, 5, 40);
         ease(w, d * .8); flat(60);
       },
       hills() {
         const n = R.int(3, 4), len = R.range(260, 320), x0 = x;
-        humps(n, len, R.range(48, 70), R.range(120, 220));
-        for (let i = 0; i < n; i++) ringArc(x0 + len * (i + .5), 5, 26);
+        humps(n, len, len / 2 * CLIMB * R.range(.85, 1.05), R.range(140, 240));
+        for (let i = 0; i < n; i++) if (i % 2 === 0) ringArc(x0 + len * (i + .5), 4, 22);
         flyer(x0 + len * 1.05, groundY(x0 + len) - 74);
         if (R.chance(.5)) flyer(x0 + len * 2.05, groundY(x0 + len * 2) - 74);
       },
       plunge() {
         const len = R.range(720, 960), x0 = x;
         ease(len, len * R.range(.46, .54)); flat(80);
-        ringLine(x0 + len * .3, 12, 30);
-        humps(1, 340, 60, 20);
+        ringLine(x0 + len * .35, 7, 34);
+        humps(1, 340, 48, 20);
+      },
+      bridge() {
+        ease(220, 50); flat(70);
+        const x0 = x, w = 16 * R.int(16, 22);
+        for (let d = 16; d <= w; d += 16) path.add(x0 + d, y, d === w ? NORMAL : BRIDGE);
+        x += w; L.bridges.push({ x0, x1: x, y });
+        const fx = x0 + w * R.range(.45, .7); L.foes.push({ type: 'fish', x: fx, y: y + 60, homeY: y + 60, t: R.range(0, 6) });
+        ringLine(x0 + w * .15, 3); flat(90); ease(260, R.range(20, 60));
       },
     };
 
-    // Opening runway, then a shuffled bag that always holds the highlights.
-    begin(); flat(1960); ringLine(120, 5); ease(420, 90); crawler(x - 60);
-    const must = ['loop', 'loop', 'ramp', 'ramp', 'tube', 'sky', 'sky', 'sky', 'valley', 'hills', 'plunge'];
-    must.push(R.pick(['loop', 'ramp', 'tube']), R.pick(['plunge', 'hills', 'tube']), R.pick(['loop', 'valley']), R.pick(['ramp', 'plunge']));
-    R.shuffle(must);
-    for (let i = 1; i < must.length; i++) {
-      if (must[i] !== must[i - 1]) continue;
-      for (let j = 0; j < must.length; j++) {
-        if (must[j] !== must[i] && must[j - 1] !== must[i] && must[j + 1] !== must[i] &&
-            must[i - 1] !== must[j] && must[i + 1] !== must[j]) { [must[i], must[j]] = [must[j], must[i]]; break; }
-      }
-    }
+    // As in the original opening: a clear run, a gentle slope, one enemy, then a loop that only asks you to keep going.
+    begin(); flat(2060); ringLine(150, 4); ease(420, 80); flat(160); crawler(x - 40); ringLine(x - 20, 3); humps(1, 320, 40, 30);
+    const middle = ['loop', 'ramp', 'ramp', 'sky', 'sky', 'sky', 'valley', 'hills', 'plunge', 'bridge', R.pick(['loop', 'tube', 'plunge']), R.pick(['bridge', 'hills', 'valley'])];
+    let must;
+    for (let t = 0; t < 200; t++) { must = ['loop', ...R.shuffle(middle), 'tube']; if (must.every((k, i) => k !== must[i - 1])) break; }
     for (const k of must) { L.pieces.push(k); pieces[k](); breather(); }
     ease(500, 120); flat(300); ringLine(x - 260, 8);
     L.goal = { x: x + 260, y };
@@ -249,20 +265,18 @@
   // Height of one path at x, ignoring loops and tubes. Linear scan from the tail: only used while building.
   function surface(p, x) {
     for (let i = p.X.length - 2; i >= 0; i--) {
-      if (!p.K[i] && !p.K[i + 1] && p.X[i] <= x && p.X[i + 1] >= x && p.X[i + 1] > p.X[i])
+      if (!open(p.K[i]) && !open(p.K[i + 1]) && p.X[i] <= x && p.X[i + 1] >= x && p.X[i + 1] > p.X[i])
         return p.Y[i] + (p.Y[i + 1] - p.Y[i]) * (x - p.X[i]) / (p.X[i + 1] - p.X[i]);
     }
     return null;
   }
-  function slopeAt(p, x) {
-    const a = surface(p, x - 6), b = surface(p, x + 6);
-    return a === null || b === null ? 0 : Math.atan2(b - a, 12);
-  }
+  // Height of a flight path as it passes x.
+  function below(arc, x) { const q = arc.find(p => p[0] >= x); return q ? q[1] : Infinity; }
 
   function buildBins(L) {
     L.bins = new Map();
     for (const p of L.paths) for (let i = 0; i < p.X.length - 1; i++) {
-      if (p.K[i] || p.K[i + 1]) continue;
+      if (open(p.K[i]) || open(p.K[i + 1])) continue;
       for (let b = Math.floor(p.X[i] / BIN); b <= Math.floor(p.X[i + 1] / BIN); b++) {
         if (!L.bins.has(b)) L.bins.set(b, []);
         L.bins.get(b).push({ p, i });
@@ -283,7 +297,7 @@
   function mainAt(L, x) { return surfacesAt(L, x).find(q => q.p.type === 'main') || null; }
 
   function decorate(L, R) {
-    const busy = [...L.loops.map(l => [l.x, l.r + 60]), ...L.springs.map(s => [s.x, 40]), ...L.pads.map(s => [s.x, 36]),
+    const busy = [...L.loops.map(l => [l.x, l.r + 60]), ...L.springs.map(s => [s.x, 40]), ...L.boxes.map(s => [s.x, 40]), ...L.bridges.map(b => [(b.x0 + b.x1) / 2, (b.x1 - b.x0) / 2 + 20]),
       ...L.tubes.map(t => [t.path.X[t.from] + 120, 190]), [L.goal.x, 70]];
     for (let x = -460; x < L.end - 40; x += R.range(34, 120)) {
       const q = mainAt(L, x);
@@ -294,5 +308,5 @@
     }
   }
 
-  root.Level = { generate, randomSeed, cleanSeed, rng, surfacesAt, mainAt, NORMAL, LOOP, TUBE };
+  root.Level = { generate, randomSeed, cleanSeed, rng, surfacesAt, mainAt, NORMAL, LOOP, TUBE, BRIDGE, open };
 })(typeof module === 'object' ? module.exports : window);

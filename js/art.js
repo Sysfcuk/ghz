@@ -121,7 +121,7 @@
             const s = new Path2D(); s.moveTo(p.X[a], floor); for (let j = a; j <= b; j++) s.lineTo(p.X[j], p.Y[j]); s.lineTo(p.X[b] + .8, p.Y[b]); s.lineTo(p.X[b] + .8, floor); s.closePath();
             this.chunks.push({ x0: p.X[a], x1: p.X[b], body: s, grass: grassShape(p, a, b), line: lineShape(p, a, b) });
           }
-          while (p.K[i] && i < n - 1) i++;          // jump over loops and tubes
+          while (p.K[i] && i < n - 1) i++;          // loops, tubes and bridges draw themselves
           a = i;
         }
       }
@@ -131,7 +131,7 @@
       for (let i = 0; i <= n; i++) i ? s.lineTo(p.X[i], p.Y[i]) : s.moveTo(p.X[i], p.Y[i]);
       for (let i = n; i >= 0; i--) { const t = (p.X[i] - x0) / w; s.lineTo(p.X[i], p.Y[i] + 12 + 40 * Math.sin(Math.PI * t) ** .6 + 5 * Math.sin(i * 1.3)); }
       s.closePath();
-      return { x0, x1: x0 + w, body: s, grass: grassShape(p, 0, n), line: lineShape(p, 0, n) };
+      return { path: p, x0, x1: x0 + w, body: s, grass: grassShape(p, 0, n), line: lineShape(p, 0, n) };
     }
     pattern(g) { return this.pat || (this.pat = (() => { const p = g.createPattern(this.tile, 'repeat'); p.setTransform(new DOMMatrix().scale(.5)); return p; })()); }
     drawChunk(g, c, deep) {
@@ -142,9 +142,37 @@
       g.lineCap = 'round'; g.strokeStyle = this.T.grass[0]; g.lineWidth = 9; g.save(); g.translate(0, 3.5); g.stroke(c.line); g.restore();
       g.strokeStyle = this.T.grass[2]; g.lineWidth = 2.4; g.stroke(c.line);
     }
-    draw(g, x0, x1) {
+    draw(g, x0, x1, crumbling) {
       for (const c of this.chunks) if (c.x1 > x0 && c.x0 < x1) this.drawChunk(g, c, true);
-      for (const c of this.islands) if (c.x1 > x0 && c.x0 < x1) this.drawChunk(g, c, false);
+      for (const c of this.islands) if (c.x1 > x0 && c.x0 < x1) {
+        const t = crumbling.get(c.path) || 0;
+        if (!t) { this.drawChunk(g, c, false); if (c.path.crumble) this.cracks(g, c); continue; }
+        if (t < 34) { g.save(); g.translate(Math.sin(t * 2.1) * 1.6, 0); this.drawChunk(g, c, false); this.cracks(g, c); g.restore(); continue; }
+        // Breaks up from the left, column by column.
+        const n = 9, w = (c.x1 - c.x0) / n;
+        for (let i = 0; i < n; i++) {
+          const f = t - 34 - i * 3, y = f > 0 ? .11 * f * f : 0; if (y > 900) continue;
+          g.save(); g.translate(0, y); g.beginPath(); g.rect(c.x0 + i * w, c.path.Y[0] - 200, w, 500); g.clip(); this.drawChunk(g, c, false); g.restore();
+        }
+      }
+    }
+    cracks(g, c) {
+      const p = c.path; g.strokeStyle = 'rgba(40,5,20,.55)'; g.lineWidth = 2;
+      for (let i = 4; i < p.X.length - 3; i += 5) { const x = p.X[i], y = p.Y[i] + 12; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 5, y + 8); g.lineTo(x - 2, y + 15); g.lineTo(x + 3, y + 23); g.stroke(); }
+    }
+    // A log bridge over a pond, dipping under the runner's feet.
+    bridge(g, b, dip) {
+      const T = this.T, w = b.x1 - b.x0;
+      g.fillStyle = this.pattern(g); g.fillRect(b.x0 - 1, b.y + 96, w + 2, 1500);
+      g.fillStyle = 'rgba(40,5,20,.2)'; for (const d of [120, 250, 400]) g.fillRect(b.x0 - 1, b.y + d, w + 2, 1500 - d);
+      g.fillStyle = 'rgba(20,5,30,.4)'; g.fillRect(b.x0 - 1, b.y + 2, w + 2, 50);
+      const v = g.createLinearGradient(0, b.y + 48, 0, b.y + 100); v.addColorStop(0, T.sea[1]); v.addColorStop(1, T.sea[0]); g.fillStyle = v; g.fillRect(b.x0 - 1, b.y + 48, w + 2, 52);
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(b.x0, b.y + 48, w, 2.5);
+      for (let i = 0; i < w / 34; i++) g.fillRect(b.x0 + 6 + i * 34, b.y + 58 + (i * 7) % 22, 15, 2);
+      for (let x = b.x0 + 8; x < b.x1; x += 16) {
+        const y = b.y + 7 + dip(x); g.fillStyle = '#6d3713'; oval(g, x, y, 8.4, 8.4); g.fillStyle = '#c98544'; oval(g, x, y - 1, 7, 6.6); g.fillStyle = '#8d4d20'; oval(g, x, y - 1, 3.2, 3);
+      }
+      for (const x of [b.x0 - 4, b.x1 + 4]) { g.fillStyle = '#6d3713'; g.fillRect(x - 6, b.y - 24, 12, 34); g.fillStyle = '#c98544'; g.fillRect(x - 6, b.y - 24, 5, 34); g.fillStyle = '#ffe07a'; g.fillRect(x - 7.5, b.y - 26, 15, 5); }
     }
     loop(g, l, front) {
       // The half you climb is drawn over the runner on the way out, so the loop reads as a corkscrew.
@@ -208,10 +236,19 @@
     const up = s.t > 12 ? 16 : 0; g.save(); g.translate(s.x, s.y); g.strokeStyle = '#8b98a8'; g.lineWidth = 4; g.beginPath(); for (let i = 0; i <= 4; i++) g.lineTo(i % 2 ? 9 : -9, -4 - (8 + up) * i / 4); g.stroke();
     g.fillStyle = '#5a6675'; g.fillRect(-17, -5, 34, 6); g.fillStyle = '#c21a2c'; g.beginPath(); g.roundRect(-18, -19 - up, 36, 9, 4); g.fill(); g.fillStyle = '#ff5f5f'; g.beginPath(); g.roundRect(-16, -19 - up, 32, 4, 2); g.fill(); g.restore();
   }
-  function pad(g, s, t) {
-    g.save(); g.translate(s.x, s.y); g.rotate(s.a); g.fillStyle = '#23304a'; g.beginPath(); g.roundRect(-30, -5, 60, 9, 4); g.fill();
-    for (let i = 0; i < 3; i++) { const on = (t >> 2) % 3 === i || s.t; g.fillStyle = on ? '#fff6a0' : '#ff9d1c'; const x = -20 + i * 17; g.beginPath(); g.moveTo(x - 4, -13); g.lineTo(x + 8, -6); g.lineTo(x - 4, 1); g.lineTo(x, -6); g.fill(); } g.restore();
+  function box(g, b, t) {
+    g.save(); g.translate(b.x, b.y);
+    if (b.got) { g.fillStyle = '#5a6675'; g.beginPath(); g.roundRect(-14, -7, 28, 8, 3); g.fill(); g.restore(); return; }
+    g.fillStyle = '#23304a'; g.beginPath(); g.roundRect(-16, -33, 32, 34, 6); g.fill(); g.fillStyle = '#c9d4e0'; g.beginPath(); g.roundRect(-14, -31, 28, 28, 5); g.fill();
+    g.fillStyle = b.type === 'rings' ? '#1b4fb8' : b.type === 'shoes' ? '#7d1238' : '#0f6a55'; g.beginPath(); g.roundRect(-11, -28, 22, 21, 3); g.fill();
+    g.translate(0, -17.5);
+    if (b.type === 'rings') { g.lineWidth = 3; g.strokeStyle = '#ffcf1a'; g.beginPath(); g.arc(0, 0, 5.8, 0, TAU); g.stroke(); }
+    else if (b.type === 'shoes') { g.fillStyle = BOOT; g.beginPath(); g.moveTo(-7, -6); g.lineTo(-1, -6); g.lineTo(1, -1); g.quadraticCurveTo(8, 0, 8, 4); g.lineTo(-7, 4); g.fill(); g.fillStyle = '#fff'; g.fillRect(-7, 4, 15, 2.4); }
+    else { g.fillStyle = '#8ffcf4'; g.beginPath(); g.moveTo(0, -8); g.lineTo(7, -5); g.quadraticCurveTo(7, 4, 0, 8); g.quadraticCurveTo(-7, 4, -7, -5); g.fill(); }
+    if (t % 40 < 4) { g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(-11, -10.5, 22, 21); }
+    g.restore();
   }
+  function shield(g, x, y, t) { const r = 27 + Math.sin(t * .3); g.fillStyle = 'rgba(120,240,255,.2)'; oval(g, x, y, r, r); g.strokeStyle = 'rgba(190,255,250,.85)'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, r, t * .15, t * .15 + 4.4); g.stroke(); }
   function foe(g, f, t) {
     g.save(); g.translate(f.x, f.y);
     if (f.type === 'crawler') {
@@ -220,6 +257,11 @@
       g.fillStyle = '#c4312f'; g.beginPath(); g.ellipse(0, 7, 19, 21, 0, Math.PI, 0); g.fill(); g.fillStyle = '#ff6a4d'; g.beginPath(); g.ellipse(2, 0, 12, 11, 0, Math.PI, 0); g.fill();
       g.fillStyle = '#7f1724'; g.fillRect(-19, 5, 38, 4); g.fillStyle = '#dfe7ef'; g.beginPath(); g.ellipse(-14, 2, 8, 8, 0, 0, TAU); g.fill(); g.fillStyle = '#16202e'; oval(g, -17, 2, 3, 4);
       g.strokeStyle = '#2b3140'; g.lineWidth = 2; g.beginPath(); g.moveTo(-14, -5); g.lineTo(-19, -14); g.stroke(); g.fillStyle = '#ffd21f'; oval(g, -19, -15, 2.6, 2.6);
+    } else if (f.type === 'fish') {
+      g.rotate(f.up ? -1.35 : 1.35);
+      g.fillStyle = '#b01f4a'; g.beginPath(); g.moveTo(-12, 0); g.lineTo(-24, -10 + Math.sin(t * .8) * 4); g.lineTo(-20, 0); g.lineTo(-24, 10 + Math.sin(t * .8) * 4); g.fill();
+      g.fillStyle = '#ff4f7b'; oval(g, 0, 0, 17, 11); g.fillStyle = '#ffd9c4'; oval(g, 2, 5, 12, 5); g.fillStyle = '#b01f4a'; g.beginPath(); g.moveTo(-6, -9); g.lineTo(-2, -18); g.lineTo(6, -9); g.fill();
+      g.fillStyle = '#fff'; oval(g, 8, -3, 4.6, 4.6); g.fillStyle = '#16202e'; oval(g, 9.4, -3, 2.2, 2.8); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(11, 5); g.lineTo(17, 3); g.lineTo(13, 9); g.fill();
     } else {
       g.fillStyle = 'rgba(225,250,255,.75)'; const w = Math.sin(t * 1.1) * 6; oval(g, 4, -14, 5, 11 + w * .4, .5 + w * .05); oval(g, -4, -14, 5, 11 - w * .4, -.4 - w * .05);
       g.fillStyle = '#ffc21a'; oval(g, 0, 0, 17, 11); g.fillStyle = '#2b3140'; g.fillRect(-1, -11, 5, 22); g.fillRect(8, -9, 4, 18); g.beginPath(); g.moveTo(16, -4); g.lineTo(25, 0); g.lineTo(16, 4); g.fill();
@@ -253,10 +295,10 @@
     g.fillStyle = 'rgba(255,255,255,.4)'; oval(g, -r * .3, -r * .45, r * .32, r * .18, -.5);
   }
   function runner(g, o) {
-    const { mode, t, speed, phase = 0 } = o, fast = mode === 'run' && speed > 8, run = mode === 'run', air = mode === 'air', hurt = mode === 'hurt', skid = mode === 'skid';
+    const { mode, t, speed, phase = 0 } = o, fast = mode === 'run' && speed >= 6, run = mode === 'run', air = mode === 'air', hurt = mode === 'hurt', skid = mode === 'skid';
     if (mode === 'ball') { g.translate(0, -17); ball(g, 17, phase); return; }
     if (mode === 'rev') { g.translate(0, -14); g.scale(1.12, .84); ball(g, 17, t * 1.1); return; }
-    const lean = fast ? .34 : run ? Math.min(.24, speed * .035) : skid ? -.35 : hurt ? -.5 : 0, bob = run ? Math.abs(Math.sin(phase)) * 2 : Math.sin(t * .06) * .7;
+    const lean = fast ? .34 : run ? Math.min(.24, speed * .045) : skid ? -.35 : hurt ? -.5 : 0, bob = run ? Math.abs(Math.sin(phase)) * 2 : Math.sin(t * .06) * .7;
     scarf(g, -1, -27 + bob, run || air || skid ? 13 + Math.min(26, speed * 2.4) : 13, t, Math.min(1, speed / 5));
     if (fast) {          // legs blur into a wheel
       g.strokeStyle = 'rgba(255,90,31,.55)'; g.lineWidth = 8; g.beginPath(); g.ellipse(-1, -7.5, 13, 5.5, 0, 0, TAU); g.stroke();
@@ -286,5 +328,5 @@
     g.restore();
   }
 
-  window.Art = { THEMES, Backdrop, Terrain, decor, ring, gem, spring, pad, foe, goal, runner, oval };
+  window.Art = { THEMES, Backdrop, Terrain, decor, ring, gem, spring, box, shield, foe, goal, runner, oval };
 })();

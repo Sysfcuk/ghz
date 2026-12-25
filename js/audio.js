@@ -1,7 +1,7 @@
 // All sound is synthesised: effects, plus a small sequencer that writes a tune from the level seed.
 (function () {
-  let ac, master, musicBus, noiseBuf, timer, song, stepAt, stepN, pan = 1;
-  const Sound = { muted: false, start, sfx, music, stop, suspend, setMuted };
+  let ac, master, musicBus, noiseBuf, timer, song, stepAt, stepN, pan = 1, rate = 1;
+  const Sound = { muted: false, start, sfx, music, stop, suspend, setMuted, tempo(r) { rate = r; } };
   const hz = m => 440 * 2 ** ((m - 69) / 12);
 
   function start() {
@@ -41,7 +41,10 @@
     ring: t => { pan = -pan; tone(1319, 1319, t, .09, 'triangle', .28, master, pan * .5); tone(1976, 1976, t + .06, .32, 'triangle', .26, master, pan * .5); },
     gem: t => [76, 80, 83, 88, 92].forEach((m, i) => tone(hz(m), hz(m), t + i * .065, .3, 'triangle', .3)),
     spring: t => { tone(180, 900, t, .3, 'sawtooth', .13); tone(360, 1500, t + .03, .24, 'sine', .2); },
-    pad: t => { hiss(t, .4, 600, .4, master, 'bandpass', 4200); tone(220, 880, t, .25, 'sawtooth', .1); },
+    box: t => { hiss(t, .22, 1500, .5, master, 'bandpass', 200); tone(900, 200, t, .14, 'square', .12); },
+    shoes: t => [72, 76, 79, 84, 88].forEach((m, i) => tone(hz(m), hz(m), t + i * .05, .12, 'square', .12)),
+    shield: t => tone(330, 1320, t, .45, 'triangle', .3),
+    crumble: t => { for (let i = 0; i < 5; i++) hiss(t + i * .09, .14, 420 - i * 40, .5); },
     pop: t => { hiss(t, .18, 2400, .5, master, 'bandpass', 300); tone(620, 110, t, .16, 'square', .16); },
     roll: t => tone(420, 160, t, .18, 'triangle', .25),
     rev: t => { tone(170, 520, t, .16, 'sawtooth', .1); hiss(t, .1, 1800, .12); },
@@ -82,7 +85,7 @@
   }
   function music(seed) {
     if (!ac) return;
-    stop(); song = compose(seed); stepAt = ac.currentTime + .1; stepN = 0;
+    stop(); rate = 1; song = compose(seed); stepAt = ac.currentTime + .1; stepN = 0;
     timer = setInterval(tick, 60);
   }
   function stop() { clearInterval(timer); timer = 0; }
@@ -90,7 +93,7 @@
     if (ac.state !== 'running') return;
     if (stepAt < ac.currentTime - .3) stepAt = ac.currentTime + .05;
     while (stepAt < ac.currentTime + .22) {
-      const s = stepN % 256, t = stepAt, u = song.spb;
+      const s = stepN % 256, t = stepAt, u = song.spb / rate;
       for (const [v, m, len] of song.notes[s]) {
         if (v === 'lead') { tone(hz(m), hz(m), t, len * u * 1.1, 'square', .13, musicBus); tone(hz(m) * 1.006, hz(m) * 1.006, t, len * u, 'sawtooth', .05, musicBus); }
         else if (v === 'bass') tone(hz(m), hz(m), t, len * u, 'triangle', .5, musicBus);
