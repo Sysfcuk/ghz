@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dillo Dash</title>
+<meta name="claude:search" content="Dillo Dash is a fast side-scrolling platform game for phones, in the style of 16-bit speed platformers. You run, roll and jump an armadillo through one sunny green-hill level of loops, tubes, ramps and springs, collecting rings and gems. Each level is generated from a seed word you can shuffle, type or share. Works with touch or keyboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f62e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%234a24a8'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23ffcf1a' stroke-width='4'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Racing+Sans+One&family=Rubik:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1d1147;--sun:#ffd21f;--hot:#ff5a1f;--shell:#6b3fd6;
+  --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);
+  --race:"Racing Sans One",Impact,"Arial Black",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0f62e0}
+body{position:fixed;inset:0;font:500 16px/1.4 Rubik,system-ui,sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit;border:0;border-radius:12px;min-height:48px}
+button{cursor:pointer;padding:0 18px;background:#fff;font-weight:700;box-shadow:0 4px 0 rgba(29,17,71,.28);touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(29,17,71,.28)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.go{background:var(--sun);font:400 28px/1 var(--race);min-height:60px}
+
+#hud{position:absolute;inset:calc(10px + var(--t)) calc(12px + var(--r)) auto calc(14px + var(--l));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;color:#fff;font:400 21px/1.15 var(--race);text-shadow:0 2px 0 var(--ink),0 0 6px rgba(29,17,71,.6);font-variant-numeric:tabular-nums}
+#hud dl{margin:0;display:grid;grid-template-columns:auto auto;gap:0 10px}
+#hud dt{color:var(--sun)}#hud dd{margin:0;min-width:4.2ch}
+#hud .empty{color:#ff8a70}
+#hud nav{display:flex;gap:8px;pointer-events:auto}
+#hud button{width:46px;min-height:46px;padding:0;background:rgba(29,17,71,.45);box-shadow:none;display:grid;place-items:center}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;color:#fff}
+
+#pads{position:absolute;inset:0;pointer-events:none}
+#stick{position:absolute;left:calc(18px + var(--l));bottom:calc(26px + var(--b));width:168px;height:78px}
+.key{position:absolute;display:grid;place-items:center;border-radius:20px;background:rgba(29,17,71,.32);border:2px solid rgba(255,255,255,.5);color:#fff;font:400 18px/1 var(--race)}
+.key.on{background:rgba(255,210,31,.75);color:var(--ink);transform:scale(.94)}.key svg{width:30px;height:30px;color:inherit}
+#kL,#kR{width:78px;height:78px;top:0}#kL{left:0}#kR{right:0}
+#kD{right:calc(122px + var(--r));bottom:calc(20px + var(--b));width:80px;height:80px;border-radius:50%}
+#kJ{right:calc(20px + var(--r));bottom:calc(40px + var(--b));width:100px;height:100px;border-radius:50%;font-size:22px}
+
+.sheet{position:absolute;inset:0;display:flex;padding:calc(18px + var(--t)) calc(18px + var(--r)) calc(18px + var(--b)) calc(18px + var(--l));overflow:auto;touch-action:pan-y}
+#title{flex-direction:column;justify-content:space-between;align-items:center;gap:16px}
+h1{margin:0;font:400 clamp(58px,19vw,104px)/.84 var(--race);color:var(--sun);text-align:center;transform:rotate(-5deg);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;filter:drop-shadow(0 6px 0 rgba(29,17,71,.55));padding:14px 10px 0}
+h1 small{display:block;font-size:.27em;line-height:1.5;color:#fff;-webkit-text-stroke-width:6px}
+.card{width:min(100%,400px);background:#fff;border-radius:20px;padding:16px;display:grid;gap:12px;box-shadow:0 8px 0 rgba(29,17,71,.35)}
+.card h2{margin:0;font:400 34px/1.05 var(--race)}
+.card button:not(.go){background:#ece6ff}
+label{font-weight:700;display:block}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.half{grid-template-columns:1fr 1fr}
+#seed{width:100%;background:#f1edff;padding:0 14px;font:400 24px/1 var(--race);text-transform:uppercase;user-select:text;-webkit-user-select:text}
+#map{width:100%;height:62px;display:block;border-radius:12px;background:#d8f3ff}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:500}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;min-height:0;border-radius:15px;background:#c9c2de;margin:0;position:relative;transition:background .15s;cursor:pointer}
+.switch input::after{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked{background:var(--shell)}.switch input:checked::after{left:23px}
+#over,#pause{align-items:center;justify-content:center;background:rgba(29,17,71,.45)}
+#over .card,#pause .card{margin:auto}
+#over dl{margin:0;display:grid;grid-template-columns:auto auto;gap:4px 12px;font-size:17px}#over dd{margin:0;text-align:right;font:400 23px/1.2 var(--race)}
+#over p{margin:0}
+#rank{float:right;font:400 58px/.8 var(--race);color:var(--hot)}
+#say{position:absolute;left:0;right:0;top:27%;text-align:center;pointer-events:none;color:#fff;font:400 clamp(34px,10vw,58px)/1 var(--race);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;opacity:0}
+#say.show{animation:say 2.4s both}
+@keyframes say{0%{opacity:0;transform:translateX(-60%) skewX(-18deg)}14%,76%{opacity:1;transform:none}100%{opacity:0;transform:translateX(60%) skewX(-18deg)}}
+@media (max-aspect-ratio:1/1){#kD{right:calc(30px + var(--r));bottom:calc(152px + var(--b))}}
+@media (min-aspect-ratio:1/1){
+  #title{flex-direction:row;align-items:center;justify-content:space-around}
+  h1{font-size:clamp(56px,13vw,150px)}
+  #title .card{margin-block:auto;flex:0 1 380px}
+}
+@media (max-height:430px){.card{padding:12px;gap:8px}#map{height:44px}.go{min-height:50px}#kJ{bottom:calc(22px + var(--b))}#stick{bottom:calc(18px + var(--b))}}
+@media (hover:hover) and (pointer:fine){body:not(.touch) #pads{display:none}}
+@media (prefers-reduced-motion:reduce){#say.show{animation-name:fade}@keyframes fade{0%,100%{opacity:0}15%,80%{opacity:1}}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <dl><dt>Time</dt><dd id="hTime">0:00.0</dd><dt>Rings</dt><dd id="hRings">0</dd><dt>Gems</dt><dd id="hGems">0/3</dd></dl>
+  <nav>
+    <button id="bMute" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="waves" d="M17 9q2 3 0 6M19.6 6.5q4 5.5 0 11"/></svg></button>
+    <button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </nav>
+</div>
+<div id="say" aria-live="polite"></div>
+
+<div id="pads" hidden>
+  <div id="stick"><div class="key" id="kL"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div><div class="key" id="kR"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div>
+  <div class="key" id="kD">Spin</div><div class="key" id="kJ">Jump</div>
+</div>
+
+<div id="title" class="sheet">
+  <h1>Dillo Dash<small>Sunny Slope Zone</small></h1>
+  <form class="card" id="setup">
+    <div><label for="seed">Level seed</label>
+      <div class="row"><input id="seed" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button type="button" id="bShuffle">Shuffle</button></div></div>
+    <canvas id="map" aria-label="Outline of this level"></canvas>
+    <label class="switch"><input type="checkbox" id="auto"> <span>Auto-run: just jump and spin</span></label>
+    <button class="go" id="bPlay">Play</button>
+  </form>
+</div>
+
+<div id="pause" class="sheet" hidden><div class="card">
+  <h2>Paused</h2>
+  <div>Hold Spin while running to roll. Hold it standing still, then let go, to launch. Keyboard: arrows and space.</div>
+  <button class="go" id="bResume">Resume</button>
+  <div class="row half"><button id="bRestart">Restart</button><button id="bQuit">Change level</button></div>
+</div></div>
+
+<div id="over" class="sheet" hidden><div class="card">
+  <div><span id="rank"></span><h2>Level clear!</h2><p id="oSeed"></p></div>
+  <dl><dt>Time</dt><dd id="oTime"></dd><dt>Best on this seed</dt><dd id="oBest"></dd><dt>Rings</dt><dd id="oRings"></dd><dt>Gems</dt><dd id="oGems"></dd><dt>Top speed</dt><dd id="oTop"></dd></dl>
+  <button class="go" id="bNext">New level</button>
+  <div class="row half"><button id="bAgain">Run it again</button><button id="bHome">Pick a seed</button></div>
+</div></div>
+
+<script src="js/level.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
