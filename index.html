@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Dillo Dash</title>
-<meta name="claude:search" content="Dillo Dash is a fast side-scrolling platform game for phones, in the style of 16-bit speed platformers. You run, roll and jump an armadillo through one sunny green-hill level of loops, tubes, ramps and springs, building speed by rolling down hills, collecting rings and gems. Each level is generated from a seed word you can shuffle, type or share. Works with touch or keyboard.">
+<meta name="claude:search" content="Dillo Dash is a fast side-scrolling platform game for phones, in the style of 16-bit speed platformers. You run, roll and jump an armadillo down one sunny green hillside of giant loops, waterfalls, ramps, springs and moving platforms, with high, middle and low roads to switch between. Keep your speed up and you break into a boost. Collect rings and three gems. Each level is generated from a seed word you can shuffle, type or share. Works with touch or keyboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0f62e0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%234a24a8'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23ffcf1a' stroke-width='4'/></svg>">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@700&family=Racing+Sans+One&family=Rubik:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@700&family=Racing+Sans+One&family=Rubik:wght@500;700&display=swap">
 <style>
 :root{color-scheme:light;--ink:#1d1147;--sun:#ffd21f;--hot:#ff5a1f;--shell:#6b3fd6;
   --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);
@@ -25,10 +25,13 @@ button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(29,17,71,.28)}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .go{background:var(--sun);font:400 28px/1 var(--race);min-height:60px}
 
-#hud{position:absolute;inset:calc(10px + var(--t)) calc(12px + var(--r)) auto calc(14px + var(--l));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;color:#fff;font:700 21px/1.1 "Pixelify Sans",var(--race);text-shadow:2px 2px 0 var(--ink);font-variant-numeric:tabular-nums}
+#hud{position:absolute;inset:calc(10px + var(--t)) calc(12px + var(--r)) auto calc(14px + var(--l));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;color:#fff;font:700 17px/1.3 Silkscreen,var(--race);text-shadow:2px 2px 0 var(--ink);font-variant-numeric:tabular-nums}
 #hud dl{margin:0;display:grid;grid-template-columns:auto auto;gap:0 10px}
 #hud dt{color:var(--sun)}#hud dd{margin:0;min-width:4.2ch}
 #hud .empty{color:#ff8a70}
+#hBoost{align-self:center;height:12px;width:84px;background:var(--ink);border:2px solid #fff}
+#hPace{display:block;height:100%;background:var(--hot);transform:scaleX(0);transform-origin:left}
+#hBoost.on #hPace{background:#49dbff}
 #hud nav{display:flex;gap:8px;pointer-events:auto}
 #hud button{width:46px;min-height:46px;padding:0;background:rgba(29,17,71,.45);box-shadow:none;display:grid;place-items:center}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;color:#fff}
@@ -60,6 +63,7 @@ label{font-weight:700;display:block}
 #over .card,#pause .card{margin:auto}
 #over dl{margin:0;display:grid;grid-template-columns:auto auto;gap:4px 12px;font-size:17px}#over dd{margin:0;text-align:right;font:400 23px/1.2 var(--race)}
 #over p{margin:0}
+#pause ul{margin:0;padding-left:20px;display:grid;gap:5px}
 #rank{float:right;font:400 58px/.8 var(--race);color:var(--hot)}
 #say{position:absolute;left:0;right:0;top:27%;text-align:center;pointer-events:none;color:#fff;font:400 clamp(34px,10vw,58px)/1 var(--race);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;opacity:0}
 #say.show{animation:say 2.4s both}
@@ -78,7 +82,7 @@ label{font-weight:700;display:block}
 <canvas id="game" aria-label="Game view"></canvas>
 
 <div id="hud" hidden>
-  <dl><dt>Time</dt><dd id="hTime">0:00.0</dd><dt>Rings</dt><dd id="hRings">0</dd><dt>Gems</dt><dd id="hGems">0/3</dd></dl>
+  <dl><dt>Time</dt><dd id="hTime">0:00.0</dd><dt>Rings</dt><dd id="hRings">0</dd><dt>Gems</dt><dd id="hGems">0/3</dd><dt>Boost</dt><dd id="hBoost"><i id="hPace"></i></dd></dl>
   <nav>
     <button id="bMute" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="waves" d="M17 9q2 3 0 6M19.6 6.5q4 5.5 0 11"/></svg></button>
     <button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -104,7 +108,13 @@ label{font-weight:700;display:block}
 
 <div id="pause" class="sheet" hidden><div class="card">
   <h2>Paused</h2>
-  <div>Roll down hills for real speed. Curl up (jump or roll) before you touch an enemy. Standing still, hold down, tap jump a few times, then let go of down to launch. Keyboard: arrows and space.</div>
+  <ul>
+    <li>Run flat out to <b>boost</b>. You're faster and enemies can't hurt you. Rings keep it going.</li>
+    <li>No boost? Jump or roll into enemies.</li>
+    <li>Roll down hills for extra speed.</li>
+    <li>Standing still, hold down, then let go to launch.</li>
+    <li>Ramps, springs and pipes lead to the higher roads.</li>
+  </ul>
   <button class="go" id="bResume">Resume</button>
   <div class="row half"><button id="bRestart">Restart</button><button id="bQuit">Change level</button></div>
 </div></div>

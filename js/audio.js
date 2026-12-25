@@ -1,7 +1,7 @@
 // All sound is synthesised: effects, plus a small sequencer that writes a tune from the level seed.
 (function () {
-  let ac, master, musicBus, noiseBuf, timer, song, stepAt, stepN, pan = 1, rate = 1;
-  const Sound = { muted: false, start, sfx, music, stop, suspend, setMuted, tempo(r) { rate = r; } };
+  let ac, master, musicBus, noiseBuf, timer, song, stepAt, stepN, pan = 1, rate = 1, air;
+  const Sound = { muted: false, start, sfx, music, stop, suspend, setMuted, wind, tempo(r) { rate = r; } };
   const hz = m => 440 * 2 ** ((m - 69) / 12);
 
   function start() {
@@ -13,10 +13,13 @@
       const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
       musicBus = ac.createGain(); musicBus.gain.value = .42; musicBus.connect(master);
       noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      // Rushing air, always playing, silent until you're moving fast.
+      const w = ac.createBufferSource(); air = { f: ac.createBiquadFilter(), g: ac.createGain() }; w.buffer = noiseBuf; w.loop = true; air.f.type = 'bandpass'; air.f.Q.value = .6; air.g.gain.value = 0; w.connect(air.f); air.f.connect(air.g); air.g.connect(master); w.start();
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state !== 'running') ac.resume().catch(() => {});
   }
+  function wind(v) { if (!air) return; const k = Math.max(0, Math.min(1, (v - 6) / 10)), t = ac.currentTime; air.g.gain.setTargetAtTime(k * k * .3, t, .12); air.f.frequency.setTargetAtTime(400 + k * 1500, t, .12); }
   function suspend(on) { if (ac) (on ? ac.suspend() : ac.resume()).catch(() => {}); }
   function setMuted(m) { Sound.muted = m; if (ac) master.gain.setTargetAtTime(m ? 0 : .5, ac.currentTime, .02); }
 
@@ -42,6 +45,7 @@
     gem: t => [76, 80, 83, 88, 92].forEach((m, i) => tone(hz(m), hz(m), t + i * .065, .3, 'triangle', .3)),
     spring: t => { tone(180, 900, t, .3, 'sawtooth', .13); tone(360, 1500, t + .03, .24, 'sine', .2); },
     box: t => { hiss(t, .22, 1500, .5, master, 'bandpass', 200); tone(900, 200, t, .14, 'square', .12); },
+    hundred: t => [79, 84, 88, 91, 96].forEach((m, i) => tone(hz(m), hz(m), t + i * .06, .25, 'triangle', .26)),
     shoes: t => [72, 76, 79, 84, 88].forEach((m, i) => tone(hz(m), hz(m), t + i * .05, .12, 'square', .12)),
     shield: t => tone(330, 1320, t, .45, 'triangle', .3),
     crumble: t => { for (let i = 0; i < 5; i++) hiss(t + i * .09, .14, 420 - i * 40, .5); },
@@ -49,6 +53,9 @@
     roll: t => tone(420, 160, t, .18, 'triangle', .25),
     rev: t => { tone(170, 520, t, .16, 'sawtooth', .1); hiss(t, .1, 1800, .12); },
     launch: t => { hiss(t, .35, 3600, .4, master, 'bandpass', 500); tone(700, 180, t, .25, 'sawtooth', .09); },
+    boost: t => { hiss(t, .6, 700, .7, master, 'bandpass', 4200); tone(110, 880, t, .32, 'sawtooth', .16); tone(220, 1760, t + .05, .3, 'square', .07); tone(70, 40, t, .4, 'sine', .6); },
+    boostOff: t => tone(500, 180, t, .22, 'triangle', .14),
+    splash: t => hiss(t, .22, 1700, .22, master, 'bandpass', 600),
     skid: t => hiss(t, .1, 2900, .16),
     slam: t => tone(120, 45, t, .16, 'sine', .5),
     tube: t => tone(140, 520, t, .5, 'triangle', .22),
