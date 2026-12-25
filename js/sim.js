@@ -9,7 +9,7 @@
     slope: .125, rollUp: .078125, rollDown: .3125, rollFriction: .0234375, rollBrake: .125,
     startRoll: .53125, stopRoll: .5,
     gravity: .21875, jump: 6.5, jumpCut: -4, air: .09375,
-    slip: 2.5, lock: 30, dash: 8, dashMax: 12, skid: 4.5,
+    slip: 2.5, lock: 30, dash: 8, skid: 4.5,
     shoes: 60 * 12, safe: 120,
   };
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -65,18 +65,20 @@
       if (p.lock) { p.lock--; dir = 0; }
       p.skid = false;
 
-      // Hold down: roll if moving, otherwise wind up and let go to launch. Tapping jump winds faster.
+      // Down: roll if moving, crouch if not. Crouched, each tap of jump winds up a launch; letting go of down releases it.
+      p.duck = false;
       if (input.down && !inTube) {
-        if (Math.abs(p.g) >= P.startRoll && !p.charge) { if (!p.ball) { p.ball = true; this.emit('roll'); } }
-        else if (!p.ball || p.charge || Math.abs(p.g) < P.stopRoll) {
-          if (!p.charge) this.emit('rev');
-          p.charge = Math.min(60, p.charge + 1); p.ball = true; p.g = 0;
-          if (dir) p.face = dir;
-          if (this.tapped) { p.charge = Math.min(60, p.charge + 15); p.buffer = 0; this.emit('rev'); }
-          else if (p.charge % 12 === 0 && p.charge < 60) this.emit('rev');
+        if (p.charge) {
+          p.charge = Math.max(1, p.charge - (p.charge - 1) / 32);
+          if (this.tapped) { p.charge = Math.min(9, p.charge + 2); this.emit('rev'); }
+        } else if (Math.abs(p.g) >= P.startRoll) { if (!p.ball) { p.ball = true; this.emit('roll'); } }
+        else if (!p.ball) {
+          p.g = 0; p.duck = true; if (dir) p.face = dir; dir = 0;
+          if (this.tapped) { p.charge = 1; p.ball = true; p.duck = false; this.emit('rev'); }
         }
+        if (p.charge || p.duck) p.buffer = 0;
       } else if (p.charge) {
-        p.g = p.face * (P.dash + (P.dashMax - P.dash) * p.charge / 60); p.charge = 0; this.emit('launch');
+        p.g = p.face * (P.dash + Math.floor(p.charge - 1) / 2); p.charge = 0; p.buffer = 0; this.emit('launch');
       }
 
       if (!p.charge) {
@@ -216,7 +218,7 @@
         if (f.dead) continue;
         if (f.type === 'crawler') {
           if (Math.abs(f.x - p.x) > 1400) continue;
-          f.x += f.dir * .5; if (Math.abs(f.x - f.home) > f.range) f.dir = Math.sign(f.home - f.x);
+          f.x += f.dir * .8; if (Math.abs(f.x - f.home) > f.range) f.dir = Math.sign(f.home - f.x);
           const q = Level.mainAt(L, f.x); if (q) { f.y = q.y - 12; f.a = q.a; }
         } else if (f.type === 'fish') {
           f.t += .035; const was = f.y; f.y = f.homeY - Math.max(0, Math.sin(f.t)) * 165; f.up = f.y < was;
@@ -258,7 +260,7 @@
   function autopilot(sim) {
     const p = sim.p, v = sim.speed(), reach = 40 + v * 7;
     const foe = !p.ball && sim.foes.some(f => !f.dead && f.y !== undefined && f.x > p.x && f.x - p.x < reach && Math.abs(f.y - p.y) < 60);
-    const roll = p.grounded && p.a > .3 && p.g > 4;
+    const roll = p.grounded && p.a > .12 && p.g > 4;
     return { right: true, down: roll, jump: p.grounded ? !sim.held && (foe || (p.ball && !p.kind && Math.abs(p.a) < .2 && p.g < 5)) : p.jumping };
   }
 

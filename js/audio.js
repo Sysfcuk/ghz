@@ -79,9 +79,9 @@
         notes[bar * 16 + s].push(['lead', deg(snap > 8 ? snap - 7 : snap) + 12, len]);
       }
       for (let s = 0; s < 16; s += 2) notes[bar * 16 + s].push(['bass', deg(ch) - 24 + (s % 8 === 6 ? 7 : s % 4 === 2 ? 12 : 0), 1.7]);
-      for (let s = 0; s < 16; s++) if (hot || s % 4 === 2) notes[bar * 16 + s].push(['arp', deg(ch + [0, 2, 4, 7][s % 4]) + (hot ? 12 : 0), 1]);
+      for (let s = 0; s < 16; s++) if (s % 4 === 2 || (hot && s % 2)) notes[bar * 16 + s].push(['arp', deg(ch + [0, 2, 4, 7][s % 4]) + (hot ? 12 : 0), 1]);
     }
-    return { notes, spb: 60 / R.int(142, 154) / 4 };
+    return { notes, spb: 60 / R.int(120, 128) / 4 };
   }
   function music(seed) {
     if (!ac) return;

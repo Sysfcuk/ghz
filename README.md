@@ -8,18 +8,19 @@ There is no build step and there are no dependencies. Any static host works.
 
 | | Touch | Keyboard |
 |---|---|---|
-| Run | left half of the screen | ← → or A D |
-| Jump | right half | Space, ↑ or W |
-| Roll (hold while moving), launch (hold still, let go) | Spin | ↓ or S |
+| Run | left half: ← → on the pad | ← → or A D |
+| Jump | anywhere on the right half | Space, ↑ or W |
+| Roll | ↓ on the pad while moving | ↓ or S |
+| Launch | stand still, hold ↓, tap jump a few times, let go of ↓ | same |
 | Pause | top right | Esc |
 
 Share a level by putting its seed in the address: `index.html#mango-417`.
 
 ## Code
 
-- `js/level.js`: seeded generator. Builds paths out of loops, ramps, tubes, valleys, hills, plunges, bridges and spring routes.
+- `js/level.js`: seeded generator. Mostly level ground with loops, ramps, tubes, ledges, tiers, drops, bridges and spring routes; climbs keep it in one band of hills.
 - `js/sim.js`: 60 Hz movement and rules. The runner rides paths by arc length, so slopes, loops and tubes all share one set of rules. Tune feel in `P`.
-- `js/art.js`: all drawing. `js/audio.js`: synthesised effects and a seeded tune. `js/game.js`: loop, camera, input, screens.
+- `js/art.js`: all drawing. Shapes are baked once into small hard-edged sprites in Mega Drive colours, then copied each frame at about 320 pixels across. `js/audio.js`: synthesised effects and a seeded tune. `js/game.js`: loop, camera, input, screens.
 - `test/levels.test.js`: `node test/levels.test.js [count] [first seed]` plays many seeds with bots and checks each can be finished.
 
 ## Where the feel comes from
@@ -34,5 +35,5 @@ air drag, jump height and release, slipping, landing on slopes, spring power, ri
   [10 ways in which Sonic wasn't about speed](https://www.gamedeveloper.com/design/10-ways-in-which-sonic-the-hedgehog-wasn-t-about-speed)
 
 Deliberate differences, to keep it easy: loops pull less if you arrive slowly, you can steer after a rolling jump,
-running past top speed never slows you, there are no pits, and Spin charges while held.
+running past top speed never slows you, and there are no pits.
 Enemy bounce, hurt knockback and camera values were not in these sources and are tuned by hand.
